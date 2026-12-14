@@ -3,5 +3,5 @@
     <item android:width="108dp" android:height="108dp">
         <shape><corners android:radius="24dp" /><gradient android:angle="45" android:startColor="#FF3CC8E0" android:centerColor="#FFE8336B" android:endColor="#FF7A3CE0" /></shape>
     </item>
-    <item android:width="56dp" android:height="58dp" android:gravity="center" android:drawable="@drawable/ic_rav" />
+    <item android:width="62dp" android:height="64dp" android:gravity="center" android:drawable="@drawable/ic_ravcast" />
 </layer-list>

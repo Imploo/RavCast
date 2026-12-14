@@ -138,7 +138,7 @@ class CastService : Service() {
         nm.createNotificationChannel(NotificationChannel("cast", "RavCast", NotificationManager.IMPORTANCE_MIN))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "cast")
-            .setSmallIcon(R.drawable.ic_rav)
+            .setSmallIcon(R.drawable.ic_ravcast)
             .setContentTitle("RavCast")
             .setContentText("Klaar voor AirPlay")
             .setContentIntent(open)

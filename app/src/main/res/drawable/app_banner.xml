@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- TV launcher banner: amber → magenta → violet tile with the white Rav head -->
+<!-- TV launcher banner: amber → magenta → violet tile with the white Rav head and its cast waves -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:width="320dp" android:height="180dp">
         <shape><gradient android:angle="45" android:startColor="#FF3CC8E0" android:centerColor="#FFE8336B" android:endColor="#FF7A3CE0" /></shape>
     </item>
-    <item android:width="84dp" android:height="87dp" android:gravity="center" android:drawable="@drawable/ic_rav" />
+    <item android:width="96dp" android:height="99dp" android:gravity="center" android:drawable="@drawable/ic_ravcast" />
 </layer-list>
