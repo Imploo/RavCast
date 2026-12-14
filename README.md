@@ -46,8 +46,7 @@ ALAC decoder: Peter McQuillan's Java port (BSD, `airplay/LICENSE-alac`) plus `Al
 the AirPlay stream parameters; `AlacDecoderTest` checks it sample-exact against afconvert-made ALAC.
 
 ## Updates
-Same route as RavReddit: every push to `main` builds a signed APK (`.github/workflows/release.yml`) and
-publishes it with `ravcast.json` as a release of the public repo `Imploo/RavCast-releases`; the app checks
-`releases/latest/download/ravcast.json` and the yellow key installs it.
-Needs secrets `SIGNING_KEY`, `KEY_STORE_PASSWORD`, `ALIAS`, `KEY_PASSWORD` (same key as RavReddit, see
-`keystore.properties`, not in git) and `RELEASES_TOKEN` (Contents read/write on RavCast-releases).
+Like RavTube: every push to `main` builds a signed APK (`.github/workflows/release.yml`) and publishes it with
+`ravcast.json` as a release of this repo; the app checks `releases/latest/download/ravcast.json` and the
+yellow key installs it. Secrets `SIGNING_KEY`, `KEY_STORE_PASSWORD`, `ALIAS`, `KEY_PASSWORD`: the RavReddit key
+(`keystore.properties` points to it locally, not in git).

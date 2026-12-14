@@ -21,8 +21,7 @@ import java.util.concurrent.Executors
 /**
  * Self-update from GitHub releases. Every release carries ravcast.json:
  *   {"versionCode": 12, "versionName": "2026.11.3", "url": "https://github.com/.../RavCast-2026.11.3.apk"}
- * The newest one is always at releases/latest/download/ravcast.json of the public repo RavCast-releases
- * (the source repo is private, and the app downloads without logging in).
+ * The newest one is always at releases/latest/download/ravcast.json of the (public) RavCast repo.
  * One per process ([shared]), so the throttle survives switching activities. The viewer shows a yellow update button
  * while [available] is set; the button (phone) or the remote's yellow key installs it.
  */
@@ -140,7 +139,7 @@ class Updater private constructor(private val ctx: Context) {
 
     companion object {
         private const val TAG = "RavCastUpdate"
-        const val MANIFEST_URL = "https://github.com/Imploo/RavCast-releases/releases/latest/download/ravcast.json"
+        const val MANIFEST_URL = "https://github.com/Imploo/RavCast/releases/latest/download/ravcast.json"
         private const val CHECK_EVERY_MS = 30 * 60 * 1000L
 
         @Volatile private var instance: Updater? = null

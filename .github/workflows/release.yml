@@ -83,14 +83,7 @@ jobs:
 
       - name: Create release
         if: steps.version.outputs.skip == 'false'
-        env:
-          RELEASES_REPO: Imploo/RavCast-releases
-          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          if [ -z "$RELEASES_TOKEN" ]; then
-            echo "::error::RELEASES_TOKEN secret missing (Contents read/write on Imploo/RavCast-releases)."
-            exit 1
-          fi
           set -euo pipefail
           name="${{ steps.version.outputs.name }}"
           tag="v$name"
@@ -100,7 +93,7 @@ jobs:
           # update manifest read by the app (Updater.kt) from releases/latest/download/ravcast.json
           code=$(jq -r '.elements[0].versionCode' app/build/outputs/apk/release/output-metadata.json)
           jq -n --argjson code "$code" --arg name "$name" \
-            --arg url "https://github.com/$RELEASES_REPO/releases/download/$tag/$apk" \
+            --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag/$apk" \
             '{versionCode: $code, versionName: $name, url: $url}' > ravcast.json
           cat ravcast.json
 
@@ -112,12 +105,5 @@ jobs:
           fi
           { echo "versionCode $code"; echo; cat notes.md; } > notes-full.md
 
-          # tag in this (private) repo: commit list stays private, and the next run sees the version as taken
-          git config user.name "github-actions[bot]"
-          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$tag" -F notes-full.md
-          git push origin "$tag"
-
-          # public release: only the APK and the manifest, no commit messages
-          GH_TOKEN="$RELEASES_TOKEN" gh release create "$tag" "$apk" ravcast.json -R "$RELEASES_REPO" \
-            --title "RavCast $name" --notes "versionCode $code" --latest
+          gh release create "$tag" "$apk" ravcast.json --target "$(git rev-parse HEAD)" \
+            --title "RavCast $name" --notes-file notes-full.md --latest
