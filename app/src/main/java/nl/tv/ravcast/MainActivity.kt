@@ -3,14 +3,14 @@ package nl.tv.ravcast
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceHolder
@@ -23,27 +23,36 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.util.Date
 
 /**
  * The screen. Owns nothing that plays: it shows what [Cast] is playing. Leaving (Back, Home, another app)
  * only detaches the picture; the cast keeps running in [CastService], and opening RavCast again shows it.
+ *
+ * Without a picture (waiting, or music) it shows the home screen in RavLauncher's style: drifting bokeh, the
+ * header with clock and round buttons (update, settings), and what to do. Settings slide in from the right.
  */
-class MainActivity : Activity(), Cast.Listener {
+class MainActivity : Activity(), Cast.Listener, SettingsPanel.Host {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var root: FrameLayout
     private lateinit var mirrorView: SurfaceView
     private lateinit var videoView: SurfaceView
-    private lateinit var idle: LinearLayout
-    private lateinit var hint: TextView
+    private lateinit var home: FrameLayout
+    private lateinit var bokeh: BokehView
+    private lateinit var clock: TextView
+    private lateinit var updateBtn: ImageView
+    private lateinit var settingsBtn: ImageView
+    private lateinit var headline: TextView
+    private lateinit var subline: TextView
+    private lateinit var status: TextView
+    private lateinit var statusDot: View
+    private lateinit var settings: SettingsPanel
     private lateinit var blip: TextView
-    private var mirrorW = 0
-    private var mirrorH = 0
-    private var videoW = 0
-    private var videoH = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
         Cast.init(this)
         CastService.start(this)
 
@@ -63,36 +72,45 @@ class MainActivity : Activity(), Cast.Listener {
             override fun surfaceDestroyed(h: SurfaceHolder) = Cast.attachVideo(null)
         })
 
-        idle = buildIdle()
-        root.addView(idle, FrameLayout.LayoutParams(-1, -1))
-        blip = text("", 15f, 400).apply {
+        home = buildHome()
+        root.addView(home, FrameLayout.LayoutParams(-1, -1))
+        settings = SettingsPanel(this, this)
+        root.addView(settings, FrameLayout.LayoutParams(-1, -1))
+        blip = Rav.font(TextView(this), 400).apply {
+            textSize = 14f
             setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { setColor(0xCC101020.toInt()); cornerRadius = dp(10).toFloat() }
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Rav.ROW_FILL); cornerRadius = dp(20).toFloat(); setStroke(maxOf(1, dp(0.75f)), Rav.ROW_EDGE)
+            }
+            setPadding(dp(18), dp(9), dp(18), dp(9))
             visibility = View.GONE
         }
-        root.addView(blip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(24), dp(24), 0) })
+        root.addView(blip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(36), dp(48), 0) })
         setContentView(root)
+        settingsBtn.requestFocus()
     }
 
     override fun onStart() {
         super.onStart()
         Cast.listener = this
         Cast.setVisible(true)
+        bokeh.running = home.visibility == View.VISIBLE
+        tick.run()
     }
 
     override fun onResume() {
         super.onResume()
         val u = Updater.shared(this)
         showUpdate(u.available != null)
-        overlayButton.visibility = if (Settings.canDrawOverlays(this)) View.GONE else View.VISIBLE
-        if (overlayButton.visibility == View.VISIBLE) overlayButton.requestFocus()
         u.check { showUpdate(it != null) }
+        refreshStatus()
     }
 
     override fun onStop() {
         Cast.setVisible(false)
         if (Cast.listener === this) Cast.listener = null
+        bokeh.running = false
+        main.removeCallbacks(tick)
         super.onStop()
     }
 
@@ -101,22 +119,19 @@ class MainActivity : Activity(), Cast.Listener {
     override fun onMode(mode: Cast.Mode) {
         mirrorView.visibility = if (mode == Cast.Mode.MIRROR) View.VISIBLE else View.INVISIBLE
         videoView.visibility = if (mode == Cast.Mode.VIDEO) View.VISIBLE else View.INVISIBLE
-        idle.visibility = if (mode == Cast.Mode.MIRROR || mode == Cast.Mode.VIDEO) View.GONE else View.VISIBLE
-        hint.text = when (mode) {
-            Cast.Mode.AUDIO -> "Muziek via AirPlay"
-            else -> "Kies “${CastService.NAME}” bij AirPlay of Scherm synchroniseren"
-        }
+        val showHome = mode == Cast.Mode.IDLE || mode == Cast.Mode.AUDIO
+        home.visibility = if (showHome) View.VISIBLE else View.GONE
+        bokeh.running = showHome
+        if (!showHome && settings.isOpen) settings.close()
+        if (showHome && !settings.isOpen) settingsBtn.requestFocus()
+        refreshStatus()
     }
 
-    override fun onMirrorSize(width: Int, height: Int) {
-        mirrorW = width; mirrorH = height
-        fit(mirrorView, width, height)
-    }
+    override fun onMirrorSize(width: Int, height: Int) = fit(mirrorView, width, height)
 
     override fun onMirrorFirstFrame() = nudge(mirrorView)
 
     override fun onVideoSize(width: Int, height: Int) {
-        videoW = width; videoH = height
         fit(videoView, width, height)
         nudge(videoView)
     }
@@ -149,13 +164,18 @@ class MainActivity : Activity(), Cast.Listener {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
+        if (settings.isOpen) return settings.dispatchKeyEvent(event)
         when (event.keyCode) {
             KeyEvent.KEYCODE_PROG_YELLOW -> { if (down && event.repeatCount == 0) updateNow(); return true }
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> {
+                if (down && event.repeatCount == 0 && home.visibility == View.VISIBLE) settings.open()
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> if (Cast.mode == Cast.Mode.VIDEO) {
                 if (down && event.repeatCount == 0) {
                     Cast.togglePause()
-                    showBlip(if (Cast.videoPaused()) "❚❚" else "▶")
+                    showBlip(if (Cast.videoPaused()) "❚❚  Pauze" else "▶  Speelt")
                 }
                 return true
             }
@@ -171,40 +191,13 @@ class MainActivity : Activity(), Cast.Listener {
         return super.dispatchKeyEvent(event)
     }
 
-    private fun updateNow() {
-        val u = Updater.shared(this)
-        if (u.busy) return showBlip("Update wordt gedownload…")
-        u.available?.let { u.install(it); return }
-        showBlip("Zoeken naar een update…")
-        u.check(force = true) { r ->
-            showUpdate(r != null)
-            if (r != null) u.install(r) else showBlip("RavCast is up-to-date")
-        }
-    }
-
-    private fun showUpdate(available: Boolean) {
-        update.visibility = if (available) View.VISIBLE else View.GONE
-    }
-
-    private val hideBlip = Runnable { blip.visibility = View.GONE }
-
-    private fun showBlip(msg: String) {
-        blip.text = msg
-        blip.visibility = View.VISIBLE
-        main.removeCallbacks(hideBlip)
-        main.postDelayed(hideBlip, 1500)
-    }
-
-    // ---- idle screen ----
-
-    private lateinit var update: TextView
-    private lateinit var overlayButton: TextView
+    // ---- SettingsPanel.Host ----
 
     /**
      * "Weergeven vóór andere apps": lets [CastService] open RavCast when a new cast starts while another app is
      * on screen. Some TV builds have no screen for it; then the app's own settings page, else a hint.
      */
-    private fun openOverlaySettings() {
+    override fun openOverlaySettings() {
         val pkg = Uri.parse("package:$packageName")
         for (action in listOf(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)) {
             try {
@@ -217,55 +210,157 @@ class MainActivity : Activity(), Cast.Listener {
         showBlip("Deze TV heeft daar geen instelling voor")
     }
 
-    private fun buildIdle(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF101020.toInt(), 0xFF1A1030.toInt(), 0xFF101020.toInt()))
-        addView(ImageView(context).apply { setImageResource(R.drawable.ic_rav); alpha = 0.9f },
-            LinearLayout.LayoutParams(dp(96), dp(100)).apply { bottomMargin = dp(20) })
-        addView(text("RavCast", 44f, 300).apply { setTextColor(AMBER) })
-        hint = text("", 18f, 300).apply { setTextColor(0xCCFFFFFF.toInt()) }
-        addView(hint, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
-        addView(text("Ga je tussendoor naar een andere app, dan loopt de cast door: open RavCast en hij is er weer.",
-            13f, 300).apply { setTextColor(0x88FFFFFF.toInt()); gravity = Gravity.CENTER },
-            LinearLayout.LayoutParams(dp(560), -2).apply { topMargin = dp(28) })
-        localIp()?.let { ip ->
-            addView(text(ip, 12f, 300).apply { setTextColor(0x55FFFFFF) },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+    override fun updateText(): Pair<String, Boolean> {
+        val r = Updater.shared(this).available
+        return if (r != null) "Versie ${r.name} staat klaar  ·  OK installeert" to true
+        else "Versie ${versionName()}  ·  OK zoekt een update" to false
+    }
+
+    override fun onPanelClosed() {
+        settingsBtn.requestFocus()
+        refreshStatus()
+    }
+
+    override fun updateNow() {
+        val u = Updater.shared(this)
+        if (u.busy) return showBlip("Update wordt gedownload…")
+        u.available?.let { u.install(it); return }
+        showBlip("Zoeken naar een update…")
+        u.check(force = true) { r ->
+            showUpdate(r != null)
+            if (r != null) u.install(r) else showBlip("RavCast is up-to-date")
         }
-        update = text("● Update klaar: gele knop", 13f, 400).apply { setTextColor(0xFFFFD54A.toInt()); visibility = View.GONE }
-        addView(update, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
-        overlayButton = text("Automatisch openen bij een nieuwe cast: aanzetten", 14f, 400).apply {
+    }
+
+    private fun versionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (_: Exception) { "?" }
+
+    private fun showUpdate(available: Boolean) {
+        updateBtn.visibility = if (available) View.VISIBLE else View.GONE
+        settings.refresh()
+    }
+
+    private val hideBlip = Runnable { blip.animate().alpha(0f).setDuration(200).withEndAction { blip.visibility = View.GONE }.start() }
+
+    private fun showBlip(msg: String) {
+        blip.text = msg
+        blip.animate().cancel()
+        blip.alpha = 1f
+        blip.visibility = View.VISIBLE
+        main.removeCallbacks(hideBlip)
+        main.postDelayed(hideBlip, 1600)
+    }
+
+    // ---- home screen ----
+
+    private fun buildHome(): FrameLayout = FrameLayout(this).apply {
+        bokeh = BokehView(context)
+        addView(bokeh, FrameLayout.LayoutParams(-1, -1))
+
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(PAD), 0, dp(PAD), dp(56))
+        }
+        addView(content, FrameLayout.LayoutParams(-1, -1))
+
+        // header: like RavLauncher's, title left, clock and round buttons right
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(Rav.font(TextView(context)).apply {
+            textSize = 30f
+            text = "RavCast"
             setTextColor(Color.WHITE)
-            setPadding(dp(20), dp(10), dp(20), dp(10))
-            isFocusable = true
-            isClickable = true
-            val normal = GradientDrawable().apply { setColor(0x22FFFFFF); cornerRadius = dp(20).toFloat() }
-            val focused = GradientDrawable().apply {
-                setColor(0x33FFB46B); cornerRadius = dp(20).toFloat(); setStroke(dp(2), AMBER)
-            }
-            background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_focused), focused)
-                addState(intArrayOf(), normal)
-            }
-            setOnClickListener { openOverlaySettings() }
-            visibility = View.GONE
+            letterSpacing = 0.01f
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        clock = Rav.font(TextView(context)).apply { textSize = 19f; setTextColor(Rav.SOFT) }
+        header.addView(clock, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(14) })
+        updateBtn = roundButton(R.drawable.ic_update, Rav.AMBER) { updateNow() }.apply { visibility = View.GONE }
+        settingsBtn = roundButton(R.drawable.ic_settings) { settings.open() }
+        header.addView(updateBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+        header.addView(settingsBtn, LinearLayout.LayoutParams(dp(36), dp(36)))
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(HEADER_H)))
+
+        // the message, low on the left, with lots of air above it
+        content.addView(View(context), LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(Rav.caps(TextView(context)).apply { text = "AirPlay" },
+            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(10) })
+        headline = Rav.font(TextView(context), 250).apply {
+            textSize = 40f
+            setTextColor(Color.WHITE)
+            letterSpacing = -0.01f
         }
-        addView(overlayButton, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(28) })
+        content.addView(headline)
+        subline = Rav.font(TextView(context)).apply {
+            textSize = 14f
+            setTextColor(Rav.SOFT)
+            setLineSpacing(0f, 1.3f)
+        }
+        content.addView(subline, LinearLayout.LayoutParams(dp(620), -2).apply { topMargin = dp(14) })
+
+        // status pill: receiver state and address
+        val pill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(16), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Rav.ROW_FILL); cornerRadius = dp(18).toFloat(); setStroke(maxOf(1, dp(0.75f)), Rav.ROW_EDGE)
+            }
+            foreground = Rav.glassEdge(context, 18)
+        }
+        statusDot = View(context)
+        pill.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(10) })
+        status = Rav.font(TextView(context)).apply { textSize = 11f; setTextColor(Rav.SOFT) }
+        pill.addView(status)
+        content.addView(pill, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(36) })
     }
 
-    private var font: Typeface? = null
-
-    private fun text(s: String, sp: Float, weight: Int) = TextView(this).apply {
-        text = s
-        textSize = sp
-        if (font == null) font = try { resources.getFont(R.font.lexend_exa) } catch (e: Exception) { Typeface.DEFAULT }
-        typeface = font
-        fontVariationSettings = "'wght' $weight"
+    private fun refreshStatus() {
+        if (!::headline.isInitialized) return
+        main.removeCallbacks(statusRetry)
+        val name = CastService.name(this)
+        if (Cast.mode == Cast.Mode.AUDIO) {
+            headline.text = "Muziek via AirPlay"
+            subline.text = "Het geluid komt uit de TV. Volume en nummers bedien je op je iPhone, iPad of Mac."
+        } else {
+            headline.text = "Klaar om te casten"
+            subline.text = "Kies “$name” bij Scherm synchroniseren of AirPlay op je iPhone, iPad of Mac. " +
+                "Ga je tussendoor naar een andere app, dan loopt de cast door: open RavCast en hij is er weer."
+        }
+        val ready = CastService.ready
+        statusDot.background = Rav.oval(if (ready) Rav.AMBER else Rav.FAINT)
+        status.text = (if (ready) "Ontvanger actief" else "Ontvanger start…") + (localIp()?.let { "  ·  $it" } ?: "")
+        if (!ready) main.postDelayed(statusRetry, 1000)
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private val statusRetry = Runnable { refreshStatus() }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            clock.text = DateFormat.format("HH:mm", Date())
+            main.postDelayed(this, 60_000 - System.currentTimeMillis() % 60_000)
+        }
+    }
+
+    /** RavLauncher's round header button: glassy circle, white with dark ink when focused. */
+    private fun roundButton(icon: Int, tint: Int = Color.WHITE, onClick: () -> Unit) = ImageView(this).apply {
+        setImageResource(icon)
+        setColorFilter(tint)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        alpha = 0.75f
+        isFocusable = true
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x22FFFFFF) }
+        setOnClickListener { onClick() }
+        setOnFocusChangeListener { v, has ->
+            (v.background as GradientDrawable).setColor(if (has) Color.WHITE else 0x22FFFFFF)
+            (v as ImageView).setColorFilter(if (has) Rav.INK else tint)
+            v.alpha = if (has) 1f else 0.75f
+        }
+    }
+
+    private fun dp(v: Number) = Rav.dp(this, v)
 
     private fun localIp(): String? = try {
         NetworkInterface.getNetworkInterfaces().toList()
@@ -274,5 +369,8 @@ class MainActivity : Activity(), Cast.Listener {
             .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
     } catch (e: Exception) { null }
 
-    companion object { private const val AMBER = 0xFFFFB46B.toInt() }
+    companion object {
+        private const val PAD = 56
+        private const val HEADER_H = 132
+    }
 }

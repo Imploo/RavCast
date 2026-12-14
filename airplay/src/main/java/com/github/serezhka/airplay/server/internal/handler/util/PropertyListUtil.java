@@ -87,7 +87,7 @@ public class PropertyListUtil {
         response.put("features", AdvertisedReceiver.features(airPlayConfig.isHlsEnabled()));
         response.put("keepAliveSendStatsAsBody", 1);
         response.put("model", AdvertisedReceiver.MODEL);
-        response.put("name", "Apple TV");
+        response.put("name", airPlayConfig.getServerName());
         response.put("pi", "b08f5a79-db29-4384-b456-a4784d9e6055");
         response.put("sourceVersion", AdvertisedReceiver.SOURCE_VERSION);
         response.put("statusFlags", AdvertisedReceiver.STATUS_FLAGS);

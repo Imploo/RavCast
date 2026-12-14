@@ -23,9 +23,10 @@ import kotlin.random.Random
  * sender's AirPlay list and a cast survives switching to another app. Started by [MainActivity] and at boot.
  */
 class CastService : Service() {
-    private var server: AirPlayServer? = null
+    @Volatile private var server: AirPlayServer? = null
     private val registrations = mutableListOf<NsdManager.RegistrationListener>()
     private var multicast: WifiManager.MulticastLock? = null
+    private var config: AirPlayConfig? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -34,15 +35,15 @@ class CastService : Service() {
         Cast.init(this)
         startForeground(1, notification())
         Cast.onStreamStarted = ::bringToFront
+        instance = this
         Thread({ startServer() }, "RavCast-start").start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
-        val nsd = getSystemService(NsdManager::class.java)
-        registrations.forEach { try { nsd.unregisterService(it) } catch (_: Exception) {} }
-        registrations.clear()
+        if (instance === this) instance = null
+        unadvertise()
         server?.stop()
         multicast?.release()
         Cast.onStreamStarted = null
@@ -54,23 +55,43 @@ class CastService : Service() {
             multicast = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager)
                 .createMulticastLock("RavCast").apply { setReferenceCounted(false); acquire() }
             val config = AirPlayConfig().apply {
-                serverName = NAME
+                serverName = name(this@CastService)
                 width = 1920
                 height = 1080
                 fps = 60
                 isHlsEnabled = true
             }
+            this.config = config
             val s = AirPlayServer(config, Cast)
             s.start()
             server = s
-            advertise(s.port, s.publicKeyHex())
+            advertise()
             Log.i(TAG, "AirPlay receiver on port ${s.port}")
         } catch (e: Exception) {
             Log.e(TAG, "start", e)
         }
     }
 
-    private fun advertise(port: Int, pk: String) {
+    private fun unadvertise() {
+        val nsd = getSystemService(NsdManager::class.java)
+        registrations.forEach { try { nsd.unregisterService(it) } catch (_: Exception) {} }
+        registrations.clear()
+    }
+
+    /** New name: senders see it right away (a running cast keeps going). */
+    private fun renamed(name: String) {
+        config?.serverName = name
+        if (server == null) return
+        unadvertise()
+        advertise()
+    }
+
+    @Synchronized
+    private fun advertise() {
+        val s = server ?: return
+        val port = s.port
+        val pk = s.publicKeyHex()
+        val name = config?.serverName ?: DEFAULT_NAME
         val nsd = getSystemService(NsdManager::class.java)
         val id = deviceId()
         fun register(name: String, type: String, txt: Map<String, String>) {
@@ -89,8 +110,8 @@ class CastService : Service() {
             registrations += listener
             nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
         }
-        register(NAME, "_airplay._tcp", TxtRecords.airPlay(id, true, pk))
-        register(id.replace(":", "") + "@" + NAME, "_raop._tcp", TxtRecords.raop(true, pk))
+        register(name, "_airplay._tcp", TxtRecords.airPlay(id, true, pk))
+        register(id.replace(":", "") + "@" + name, "_raop._tcp", TxtRecords.raop(true, pk))
     }
 
     /** A made-up but stable MAC-style id (Android doesn't hand out the real one); senders remember receivers by it. */
@@ -134,7 +155,21 @@ class CastService : Service() {
 
     companion object {
         private const val TAG = "RavCast"
-        const val NAME = "RavCast"
+        const val DEFAULT_NAME = "RavCast"
+        @Volatile private var instance: CastService? = null
+
+        /** The name senders show in their AirPlay list. */
+        fun name(ctx: Context): String =
+            ctx.getSharedPreferences("ravcast", MODE_PRIVATE).getString("name", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_NAME
+
+        fun setName(ctx: Context, name: String) {
+            val clean = name.trim().take(40).ifEmpty { DEFAULT_NAME }
+            ctx.getSharedPreferences("ravcast", MODE_PRIVATE).edit().putString("name", clean).apply()
+            instance?.let { svc -> Thread({ svc.renamed(clean) }, "RavCast-rename").start() }
+        }
+
+        /** True once the receiver is up and announced. */
+        val ready: Boolean get() = instance?.server != null
 
         fun start(ctx: Context) {
             ctx.startForegroundService(Intent(ctx, CastService::class.java))

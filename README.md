@@ -36,8 +36,15 @@ A new cast while another app is on screen: RavCast tries to open itself. Android
 While it's off, RavCast's start screen has a button that opens that setting (or the app's settings page
 on TVs without that screen; `adb shell appops set nl.tv.ravcast SYSTEM_ALERT_WINDOW allow` always works).
 
+## Screen and settings
+Home screen in RavLauncher's style: drifting bokeh, header with clock and round buttons (update, settings),
+and "Klaar om te casten" with the receiver's status. Settings (cog, or the Menu key) slide in from the right
+like RavTube's: the name in AirPlay (changed live, also while casting), "Automatisch openen" (display over
+other apps) and updates.
+
 ## Remote
 - During a video cast: OK / Play/Pause pause and play, ◀ ▶ −10 / +10 s
+- Menu: settings
 - Back / Home leave RavCast (the cast continues in the background)
 - Yellow: install the waiting update (or check for one)
 
