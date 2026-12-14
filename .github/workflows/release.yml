@@ -1,12 +1,10 @@
 name: RavCast release
 
-# Every push to main builds a signed APK and publishes it, with ravcast.json, as a release of the PUBLIC repo
-# Imploo/RavCast-releases (this repo stays private; the app downloads without logging in). The updater reads
-# https://github.com/Imploo/RavCast-releases/releases/latest/download/ravcast.json and offers newer versions.
-# Here only the tag v<version> is pushed (annotated, with the commit list), which also picks the next version.
-# Secret RELEASES_TOKEN: fine-grained token with Contents read/write on Imploo/RavCast-releases only.
-# Version: <year>.<month>.<n>, n counts up within the month (2026.11.0, 2026.11.1, ..., 2026.12.0).
+# Every push to main builds a signed APK and publishes it, with ravcast.json, as a release of this repo.
+# The updater reads https://github.com/Imploo/RavCast/releases/latest/download/ravcast.json and offers newer versions.
+# Version: <year>.<month>.<n>, n counts up within the month (2026.12.0, 2026.12.1, ..., 2027.1.0).
 # versionCode is the commit count (see app/build.gradle.kts).
+# Secrets: SIGNING_KEY (base64 keystore), KEY_STORE_PASSWORD, ALIAS, KEY_PASSWORD.
 
 on:
   push:
