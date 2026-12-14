@@ -1,6 +1,10 @@
 package nl.tv.ravcast
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -81,6 +85,8 @@ class MainActivity : Activity(), Cast.Listener {
         super.onResume()
         val u = Updater.shared(this)
         showUpdate(u.available != null)
+        overlayButton.visibility = if (Settings.canDrawOverlays(this)) View.GONE else View.VISIBLE
+        if (overlayButton.visibility == View.VISIBLE) overlayButton.requestFocus()
         u.check { showUpdate(it != null) }
     }
 
@@ -192,6 +198,24 @@ class MainActivity : Activity(), Cast.Listener {
     // ---- idle screen ----
 
     private lateinit var update: TextView
+    private lateinit var overlayButton: TextView
+
+    /**
+     * "Weergeven vóór andere apps": lets [CastService] open RavCast when a new cast starts while another app is
+     * on screen. Some TV builds have no screen for it; then the app's own settings page, else a hint.
+     */
+    private fun openOverlaySettings() {
+        val pkg = Uri.parse("package:$packageName")
+        for (action in listOf(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)) {
+            try {
+                startActivity(Intent(action, pkg))
+                if (action != Settings.ACTION_MANAGE_OVERLAY_PERMISSION) showBlip("Zet “Weergeven vóór andere apps” aan")
+                return
+            } catch (_: ActivityNotFoundException) {
+            }
+        }
+        showBlip("Deze TV heeft daar geen instelling voor")
+    }
 
     private fun buildIdle(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -212,6 +236,23 @@ class MainActivity : Activity(), Cast.Listener {
         }
         update = text("● Update klaar: gele knop", 13f, 400).apply { setTextColor(0xFFFFD54A.toInt()); visibility = View.GONE }
         addView(update, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
+        overlayButton = text("Automatisch openen bij een nieuwe cast: aanzetten", 14f, 400).apply {
+            setTextColor(Color.WHITE)
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            isFocusable = true
+            isClickable = true
+            val normal = GradientDrawable().apply { setColor(0x22FFFFFF); cornerRadius = dp(20).toFloat() }
+            val focused = GradientDrawable().apply {
+                setColor(0x33FFB46B); cornerRadius = dp(20).toFloat(); setStroke(dp(2), AMBER)
+            }
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), focused)
+                addState(intArrayOf(), normal)
+            }
+            setOnClickListener { openOverlaySettings() }
+            visibility = View.GONE
+        }
+        addView(overlayButton, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(28) })
     }
 
     private var font: Typeface? = null

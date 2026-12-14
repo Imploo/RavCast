@@ -30,6 +30,8 @@ config; the picture may then need the sender's next key frame.
 
 A new cast while another app is on screen: RavCast tries to open itself. Android only allows that when
 "Weergeven vóór andere apps" (display over other apps) is on for RavCast; otherwise just open RavCast.
+While it's off, RavCast's start screen has a button that opens that setting (or the app's settings page
+on TVs without that screen; `adb shell appops set nl.tv.ravcast SYSTEM_ALERT_WINDOW allow` always works).
 
 ## Remote
 - During a video cast: OK / Play/Pause pause and play, ◀ ▶ −10 / +10 s
