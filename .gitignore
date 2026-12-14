@@ -6,5 +6,5 @@ local.properties
 .DS_Store
 *.apk
 *.jks
-# signing: key lives in ~/.android/ravreddit, never in git
+# signing: key lives in ~/.android/ravcast, never in git
 keystore.properties

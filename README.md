@@ -48,5 +48,5 @@ the AirPlay stream parameters; `AlacDecoderTest` checks it sample-exact against 
 ## Updates
 Like RavTube: every push to `main` builds a signed APK (`.github/workflows/release.yml`) and publishes it with
 `ravcast.json` as a release of this repo; the app checks `releases/latest/download/ravcast.json` and the
-yellow key installs it. Secrets `SIGNING_KEY`, `KEY_STORE_PASSWORD`, `ALIAS`, `KEY_PASSWORD`: the RavReddit key
-(`keystore.properties` points to it locally, not in git).
+yellow key installs it. Secrets `SIGNING_KEY`, `KEY_STORE_PASSWORD`, `ALIAS`, `KEY_PASSWORD`: RavCast's own key in `~/.android/ravcast`
+(`cp ~/.android/ravcast/keystore.properties .`; not in git).
