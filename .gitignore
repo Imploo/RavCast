@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+*.apk
+*.jks
+# signing: key lives in ~/.android/ravreddit, never in git
+keystore.properties

@@ -1,0 +1,123 @@
+name: RavCast release
+
+# Every push to main builds a signed APK and publishes it, with ravcast.json, as a release of the PUBLIC repo
+# Imploo/RavCast-releases (this repo stays private; the app downloads without logging in). The updater reads
+# https://github.com/Imploo/RavCast-releases/releases/latest/download/ravcast.json and offers newer versions.
+# Here only the tag v<version> is pushed (annotated, with the commit list), which also picks the next version.
+# Secret RELEASES_TOKEN: fine-grained token with Contents read/write on Imploo/RavCast-releases only.
+# Version: <year>.<month>.<n>, n counts up within the month (2026.11.0, 2026.11.1, ..., 2026.12.0).
+# versionCode is the commit count (see app/build.gradle.kts).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ravcast-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0 # versionCode is the commit count; tags give the next version
+
+      - name: Pick version
+        id: version
+        run: |
+          set -euo pipefail
+          if [ -n "$(git tag --points-at HEAD -l 'v*')" ]; then
+            echo "This commit is already released as $(git tag --points-at HEAD -l 'v*'), nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          month="$(date -u +%Y).$(date -u +%-m)"
+          last=$(git tag -l "v$month.*" | sed "s/^v$month\.//" | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)
+          n=$(( ${last:--1} + 1 ))
+          echo "name=$month.$n" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "Version $month.$n"
+
+      - name: Set up JDK 17
+        if: steps.version.outputs.skip == 'false'
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Configure signing
+        if: steps.version.outputs.skip == 'false'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::SIGNING_KEY secret missing; an APK with another key can't update the installed app."
+            exit 1
+          fi
+          echo "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/key.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/key.jks"
+            echo "storePassword=$KEY_STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Build
+        if: steps.version.outputs.skip == 'false'
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease -PravVersion=${{ steps.version.outputs.name }}
+
+      - name: Create release
+        if: steps.version.outputs.skip == 'false'
+        env:
+          RELEASES_REPO: Imploo/RavCast-releases
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "::error::RELEASES_TOKEN secret missing (Contents read/write on Imploo/RavCast-releases)."
+            exit 1
+          fi
+          set -euo pipefail
+          name="${{ steps.version.outputs.name }}"
+          tag="v$name"
+          apk="RavCast-$name.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+
+          # update manifest read by the app (Updater.kt) from releases/latest/download/ravcast.json
+          code=$(jq -r '.elements[0].versionCode' app/build/outputs/apk/release/output-metadata.json)
+          jq -n --argjson code "$code" --arg name "$name" \
+            --arg url "https://github.com/$RELEASES_REPO/releases/download/$tag/$apk" \
+            '{versionCode: $code, versionName: $name, url: $url}' > ravcast.json
+          cat ravcast.json
+
+          prev=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          if [ -n "$prev" ]; then
+            git log --no-merges --format='- %s' "$prev..HEAD" | head -n 30 > notes.md
+          else
+            git log --no-merges --format='- %s' -n 10 > notes.md
+          fi
+          { echo "versionCode $code"; echo; cat notes.md; } > notes-full.md
+
+          # tag in this (private) repo: commit list stays private, and the next run sees the version as taken
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -F notes-full.md
+          git push origin "$tag"
+
+          # public release: only the APK and the manifest, no commit messages
+          GH_TOKEN="$RELEASES_TOKEN" gh release create "$tag" "$apk" ravcast.json -R "$RELEASES_REPO" \
+            --title "RavCast $name" --notes "versionCode $code" --latest

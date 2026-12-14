@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generator: Adobe Illustrator 26.3.1, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
+	viewBox="0 0 500 500" 
+	style="enable-background:new 0 0 500.09 556.02;" 
+	xml:space="preserve">
+	<style type="text/css">
+		.st0 {
+			fill: none;
+			stroke: #000000;
+			stroke-miterlimit: 10;
+		}
+
+		.st1 {
+			fill: none;
+			stroke: #000000;
+			stroke-width: 5;
+			stroke-miterlimit: 10;
+		}
+
+		.st2 {
+			fill: none;
+			stroke: #000000;
+			stroke-width: 4;
+			stroke-miterlimit: 10;
+		}
+
+		.st3 {
+			display: none;
+		}
+
+		.st4 {
+			display: inline;
+			fill: none;
+			stroke: #E30613;
+			stroke-width: 8;
+			stroke-miterlimit: 10;
+		}
+
+		.st5 {
+			fill: none;
+			stroke: #000000;
+			stroke-width: 8;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+			stroke-miterlimit: 10;
+		}
+
+		.st6 {
+			fill: none;
+			stroke: #E30613;
+			stroke-width: 8;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+			stroke-miterlimit: 10;
+		}
+
+		.st7 {
+			fill: none;
+			stroke: #000000;
+			stroke-width: 11;
+			stroke-linecap: square;
+			stroke-miterlimit: 10;
+		}
+
+		.st8 {
+			fill: none;
+			stroke: #000000;
+			stroke-width: 11;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+			stroke-miterlimit: 10;
+		}
+
+		.st9 {
+			fill: none;
+			stroke: #000000;
+			stroke-width: 9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+			stroke-miterlimit: 10;
+		}
+
+		.st10 {
+			fill: none;
+			stroke: #FFFFFF;
+			stroke-width: 11;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+			stroke-miterlimit: 10;
+		}
+
+		.st11 {
+			fill: none;
+			stroke: #FFFFFF;
+			stroke-width: 9;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+			stroke-miterlimit: 10;
+		}
+	</style>
+	<g id="Layer_1">
+	</g>
+	<g id="Layer_2">
+	</g>
+	<g id="Layer_3">
+	</g>
+	<g id="Layer_4" class="st3">
+	</g>
+	<g id="Layer_5">
+	</g>
+	<g id="Layer_6">
+		<g>
+			<g>
+				<path d="M250.04,304.81c-1.18,0-2.36-0.38-3.35-1.14l-34.75-26.67c-1.36-1.04-2.15-2.65-2.15-4.36v-62.92h-38.62
+				c-3.04,0-5.5-2.46-5.5-5.5s2.46-5.5,5.5-5.5h44.12c3.04,0,5.5,2.46,5.5,5.5v65.71l29.25,22.45l29.25-22.45v-65.71
+				c0-3.04,2.46-5.5,5.5-5.5h44.12c3.04,0,5.5,2.46,5.5,5.5s-2.46,5.5-5.5,5.5h-38.62v62.92c0,1.71-0.79,3.32-2.15,4.36
+				l-34.75,26.67C252.4,304.43,251.22,304.81,250.04,304.81z" />
+			</g>
+			<g>
+				<path d="M250.04,387.95c-1.18,0-2.36-0.38-3.35-1.14L103.63,277.01c-1.36-1.04-2.15-2.65-2.15-4.36V89.22
+				c0-2.09,1.19-4,3.06-4.93c1.88-0.93,4.12-0.71,5.78,0.56l62.72,47.98h154.01l62.72-47.98c1.66-1.27,3.9-1.49,5.78-0.56
+				c1.88,0.93,3.06,2.84,3.06,4.93v183.42c0,1.71-0.79,3.32-2.15,4.36L253.39,386.81C252.4,387.57,251.22,387.95,250.04,387.95z
+				 M112.48,269.93l137.56,105.59L387.6,269.93V100.36l-55.35,42.35c-0.96,0.73-2.13,1.13-3.34,1.13H171.18
+				c-1.21,0-2.38-0.4-3.34-1.13l-55.35-42.35V269.93z" />
+			</g>
+		</g>
+	</g>
+</svg>

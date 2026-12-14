@@ -1,0 +1,143 @@
+package nl.tv.ravcast
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.os.IBinder
+import android.util.Log
+import com.github.serezhka.airplay.server.AirPlayConfig
+import com.github.serezhka.airplay.server.AirPlayServer
+import com.github.serezhka.airplay.server.discovery.TxtRecords
+import kotlin.random.Random
+
+/**
+ * Keeps the AirPlay receiver running in the background (foreground service), so RavCast is always in the
+ * sender's AirPlay list and a cast survives switching to another app. Started by [MainActivity] and at boot.
+ */
+class CastService : Service() {
+    private var server: AirPlayServer? = null
+    private val registrations = mutableListOf<NsdManager.RegistrationListener>()
+    private var multicast: WifiManager.MulticastLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Cast.init(this)
+        startForeground(1, notification())
+        Cast.onStreamStarted = ::bringToFront
+        Thread({ startServer() }, "RavCast-start").start()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+
+    override fun onDestroy() {
+        val nsd = getSystemService(NsdManager::class.java)
+        registrations.forEach { try { nsd.unregisterService(it) } catch (_: Exception) {} }
+        registrations.clear()
+        server?.stop()
+        multicast?.release()
+        Cast.onStreamStarted = null
+        super.onDestroy()
+    }
+
+    private fun startServer() {
+        try {
+            multicast = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager)
+                .createMulticastLock("RavCast").apply { setReferenceCounted(false); acquire() }
+            val config = AirPlayConfig().apply {
+                serverName = NAME
+                width = 1920
+                height = 1080
+                fps = 60
+                isHlsEnabled = true
+            }
+            val s = AirPlayServer(config, Cast)
+            s.start()
+            server = s
+            advertise(s.port, s.publicKeyHex())
+            Log.i(TAG, "AirPlay receiver on port ${s.port}")
+        } catch (e: Exception) {
+            Log.e(TAG, "start", e)
+        }
+    }
+
+    private fun advertise(port: Int, pk: String) {
+        val nsd = getSystemService(NsdManager::class.java)
+        val id = deviceId()
+        fun register(name: String, type: String, txt: Map<String, String>) {
+            val info = NsdServiceInfo().apply {
+                serviceName = name
+                serviceType = type
+                setPort(port)
+                txt.forEach { (k, v) -> setAttribute(k, v) }
+            }
+            val listener = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(info: NsdServiceInfo) { Log.i(TAG, "registered ${info.serviceName} $type") }
+                override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) { Log.w(TAG, "register $type failed $error") }
+                override fun onServiceUnregistered(info: NsdServiceInfo) {}
+                override fun onUnregistrationFailed(info: NsdServiceInfo, error: Int) {}
+            }
+            registrations += listener
+            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        }
+        register(NAME, "_airplay._tcp", TxtRecords.airPlay(id, true, pk))
+        register(id.replace(":", "") + "@" + NAME, "_raop._tcp", TxtRecords.raop(true, pk))
+    }
+
+    /** A made-up but stable MAC-style id (Android doesn't hand out the real one); senders remember receivers by it. */
+    private fun deviceId(): String {
+        val prefs = getSharedPreferences("ravcast", MODE_PRIVATE)
+        prefs.getString("deviceId", null)?.let { return it }
+        val b = Random.nextBytes(6).also { it[0] = ((it[0].toInt() and 0xFC) or 0x02).toByte() } // locally administered
+        val id = b.joinToString(":") { "%02X".format(it) }
+        prefs.edit().putString("deviceId", id).apply()
+        return id
+    }
+
+    /** A new cast started while RavCast isn't on screen: open it (allowed when "Weergeven vóór andere apps" is on). */
+    private fun bringToFront() {
+        try {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            Log.i(TAG, "can't open RavCast from the background: ${e.message}")
+        }
+    }
+
+    private fun notification(): Notification {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("cast", "RavCast", NotificationManager.IMPORTANCE_MIN))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Builder(this, "cast")
+            .setSmallIcon(R.drawable.ic_rav)
+            .setContentTitle("RavCast")
+            .setContentText("Klaar voor AirPlay")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .build()
+    }
+
+    /** Starts the receiver after a reboot, so the TV shows up in AirPlay without opening RavCast first. */
+    class Boot : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_BOOT_COMPLETED) start(ctx)
+        }
+    }
+
+    companion object {
+        private const val TAG = "RavCast"
+        const val NAME = "RavCast"
+
+        fun start(ctx: Context) {
+            ctx.startForegroundService(Intent(ctx, CastService::class.java))
+        }
+    }
+}
