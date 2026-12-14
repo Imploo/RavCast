@@ -66,6 +66,11 @@ object Cast : Playback {
         synchronized(this) { mirror }?.attach(surface)
     }
 
+    /** The mirror screen changed size. Main thread. */
+    fun mirrorResized() {
+        synchronized(this) { mirror }?.redraw()
+    }
+
     /** The video-cast surface while RavCast is on screen, null when it's gone. Main thread. */
     fun attachVideo(surface: Surface?) {
         player?.setVideoSurface(surface)
@@ -107,7 +112,7 @@ object Cast : Playback {
             mirror?.release()
             mirror = MirrorVideo(
                 onSize = { w, h -> mirrorW = w; mirrorH = h; main.post { listener?.onMirrorSize(w, h) } },
-                onFirstFrame = { main.post { listener?.onMirrorFirstFrame() } },
+                onShown = { main.post { listener?.onMirrorFirstFrame() } },
             )
             audio?.muted = !visible
         }

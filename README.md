@@ -17,16 +17,19 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 The receiver lives in a foreground service (`CastService`), started by the app and at boot, not in the screen.
 `Cast` holds everything that plays; `MainActivity` only borrows the picture while it is visible.
 Open another app (RavTube) during a cast and the sender stays connected:
-- mirroring keeps decoding into a parked surface without showing anything (so the decoder's reference
-  frames stay intact) and its sound is muted;
+- mirroring keeps decoding (sound muted);
 - a video cast pauses;
 - music keeps playing.
 
-Open RavCast again and it attaches its screen to the running decoder: the same stream, no reconnect.
-A mirrored screen that isn't changing (a still laptop desktop) shows from its next change, e.g. a mouse move:
-the sender only sends new pictures when something changes.
-If the TV takes the hardware decoder away meanwhile, RavCast opens a new one from the stream's last codec
-config; the picture may then need the sender's next key frame.
+Open RavCast again and the same stream is there, no reconnect: the newest picture shows at once, also when the
+sender's screen is standing still.
+How: the decoder writes into a texture of RavCast's own (`GlScreen`, a GL thread), never directly into the
+screen, so it never has to switch surfaces; the GL thread draws each picture onto the screen while there is one.
+Senders only send a key frame at the start and when the resolution changes, so a decoder that has to start over
+(the TV took it for another app, or it failed) could show nothing until then. `MirrorVideo` therefore keeps
+everything since the last key frame (up to 96 MB) and replays it into a new decoder before going on live.
+Beyond 96 MB (minutes of moving video on the sender) a restarted decoder waits for the next key frame:
+change the sender's window size or stop and start mirroring.
 
 A new cast while another app is on screen: RavCast tries to open itself. Android only allows that when
 "Weergeven vóór andere apps" (display over other apps) is on for RavCast; otherwise just open RavCast.

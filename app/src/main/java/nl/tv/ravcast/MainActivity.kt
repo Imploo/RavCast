@@ -54,7 +54,7 @@ class MainActivity : Activity(), Cast.Listener {
         root.addView(videoView, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         mirrorView.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) = Cast.attachMirror(h.surface)
-            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {}
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = Cast.mirrorResized()
             override fun surfaceDestroyed(h: SurfaceHolder) = Cast.attachMirror(null)
         })
         videoView.holder.addCallback(object : SurfaceHolder.Callback {
