@@ -36,6 +36,14 @@ A new cast while another app is on screen: RavCast tries to open itself. Android
 While it's off, RavCast's start screen has a button that opens that setting (or the app's settings page
 on TVs without that screen; `adb shell appops set nl.tv.ravcast SYSTEM_ALERT_WINDOW allow` always works).
 
+## The TV stays on during a cast
+RavCast keeps the screen on while it is open (no screensaver). But the TV also switches itself off after
+hours without a press on the remote (Google TV's energy saver, the TV's switch-off timer), and a cast has no
+presses. So while something is casting and RavCast is on screen, it sends itself a key that means nothing
+every 4 minutes; Android counts that as activity, like a press on the remote. Not while a video cast is
+paused. This works up to Android 12 (newer Android doesn't let an app send itself keys); if the TV still
+switches off, set the switch-off timer / energy saver in the TV's settings to off.
+
 ## Screen and settings
 Home screen in RavLauncher's style: drifting bokeh, header with clock and round buttons (update, settings),
 and "Klaar om te casten" with the receiver's status. Settings (cog, or the Menu key) slide in from the right

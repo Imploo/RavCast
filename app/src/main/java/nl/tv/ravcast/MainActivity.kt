@@ -1,6 +1,7 @@
 package nl.tv.ravcast
 
 import android.app.Activity
+import android.app.Instrumentation
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
@@ -11,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceHolder
@@ -96,6 +98,7 @@ class MainActivity : Activity(), Cast.Listener, SettingsPanel.Host {
         Cast.setVisible(true)
         bokeh.running = home.visibility == View.VISIBLE
         tick.run()
+        main.postDelayed(stayAwake, AWAKE_EVERY_MS)
     }
 
     override fun onResume() {
@@ -111,6 +114,7 @@ class MainActivity : Activity(), Cast.Listener, SettingsPanel.Host {
         if (Cast.listener === this) Cast.listener = null
         bokeh.running = false
         main.removeCallbacks(tick)
+        main.removeCallbacks(stayAwake)
         super.onStop()
     }
 
@@ -160,9 +164,43 @@ class MainActivity : Activity(), Cast.Listener, SettingsPanel.Host {
         }, 300)
     }
 
+    // ---- keeping the TV on ----
+
+    /**
+     * Keeps the TV on during a cast. FLAG_KEEP_SCREEN_ON stops the screensaver and the normal screen timeout,
+     * but not the TV's switch-off after inactivity (Google TV's energy saver, the TV's switch-off timer):
+     * that counts presses on the remote, and a cast has none for hours. So while something is casting and
+     * RavCast is on screen, it sends itself a key that means nothing ([KeyEvent.KEYCODE_UNKNOWN], swallowed in
+     * [dispatchKeyEvent]) every few minutes; Android counts that as user activity, like a press on the remote.
+     * An app may send keys to its own window without any permission up to Android 12; where it can't (newer
+     * Android, or another window has focus, like a system dialog) this fails quietly.
+     *
+     * Not while a video cast is paused: someone who paused and walked away may have the TV switch off.
+     */
+    private val stayAwake = object : Runnable {
+        override fun run() {
+            main.postDelayed(this, AWAKE_EVERY_MS)
+            val casting = when (Cast.mode) {
+                Cast.Mode.IDLE -> false
+                Cast.Mode.VIDEO -> !Cast.videoPaused()
+                else -> true
+            }
+            if (!casting || !hasWindowFocus()) return
+            // the sync call waits until the key is handled, by this main thread: send it from another one
+            Thread({
+                try {
+                    Instrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_UNKNOWN)
+                } catch (e: Exception) {
+                    Log.i(TAG, "stay awake: ${e.message}")
+                }
+            }, "RavCast-awake").start()
+        }
+    }
+
     // ---- remote ----
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_UNKNOWN) return true // [stayAwake]'s key
         val down = event.action == KeyEvent.ACTION_DOWN
         if (settings.isOpen) return settings.dispatchKeyEvent(event)
         when (event.keyCode) {
@@ -370,6 +408,9 @@ class MainActivity : Activity(), Cast.Listener, SettingsPanel.Host {
     } catch (e: Exception) { null }
 
     companion object {
+        private const val TAG = "RavCast"
+        /** Well within the shortest switch-off time the TV offers. */
+        private const val AWAKE_EVERY_MS = 4 * 60_000L
         private const val PAD = 56
         private const val HEADER_H = 132
     }
