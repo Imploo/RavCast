@@ -18,7 +18,8 @@ import android.widget.TextView
 
 /**
  * Settings, the RavTube way: a panel that slides in from the right. ▲▼ move, OK chooses, ◀ or Back goes back.
- * Main page: the name senders see, "open automatically on a new cast" (display over other apps), updates.
+ * Main page: the name senders see, "open automatically on a new cast" (display over other apps),
+ * "wake the TV" (from standby, on a new cast), updates.
  */
 class SettingsPanel(ctx: Context, private val host: Host) : FrameLayout(ctx) {
     interface Host {
@@ -127,6 +128,12 @@ class SettingsPanel(ctx: Context, private val host: Host) : FrameLayout(ctx) {
                     Row("Automatisch openen",
                         if (auto) "Aan  ·  RavCast komt naar voren bij een nieuwe cast" else "Uit  ·  OK om aan te zetten",
                         dot = auto) { host.openOverlaySettings() },
+                    Row("TV aanzetten",
+                        if (CastService.wakeEnabled(context)) "Aan  ·  een cast haalt de TV uit stand-by" else "Uit  ·  OK om aan te zetten",
+                        dot = CastService.wakeEnabled(context)) {
+                        CastService.setWakeEnabled(context, !CastService.wakeEnabled(context))
+                        build(focus = 2)
+                    },
                     Row("Updates", updateValue, dot = waiting) { host.updateNow() },
                 ).forEach { addRow(it) }
             }
