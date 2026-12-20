@@ -12,6 +12,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import com.github.serezhka.airplay.server.AirPlayConfig
 import com.github.serezhka.airplay.server.AirPlayServer
@@ -124,12 +125,36 @@ class CastService : Service() {
         return id
     }
 
-    /** A new cast started while RavCast isn't on screen: open it (allowed when "Weergeven vóór andere apps" is on). */
+    /**
+     * A new cast started while RavCast isn't on screen: wake the TV if it is in standby (and "TV aanzetten" is on),
+     * then open RavCast (allowed when "Weergeven vóór andere apps" is on; RavCast itself also turns the screen on).
+     */
     private fun bringToFront() {
+        if (wakeEnabled(this)) wakeScreen()
         try {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
             Log.i(TAG, "can't open RavCast from the background: ${e.message}")
+        }
+    }
+
+    /**
+     * Switches the screen on from standby, like the power key: a short wake lock that wakes the device. Works while
+     * the TV is in standby with the network still on (Philips: "Snel inschakelen" / "Inschakelen met Wi-Fi"),
+     * which is what lets the sender reach RavCast at all.
+     */
+    @Suppress("DEPRECATION")
+    private fun wakeScreen() {
+        val pm = getSystemService(PowerManager::class.java)
+        if (pm.isInteractive) return
+        Log.i(TAG, "cast while in standby: waking the TV")
+        try {
+            pm.newWakeLock(
+                PowerManager.FULL_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "RavCast:wake",
+            ).acquire(10_000)
+        } catch (e: Exception) {
+            Log.w(TAG, "can't wake the TV: ${e.message}")
         }
     }
 
@@ -166,6 +191,14 @@ class CastService : Service() {
             val clean = name.trim().take(40).ifEmpty { DEFAULT_NAME }
             ctx.getSharedPreferences("ravcast", MODE_PRIVATE).edit().putString("name", clean).apply()
             instance?.let { svc -> Thread({ svc.renamed(clean) }, "RavCast-rename").start() }
+        }
+
+        /** "TV aanzetten": wake the TV from standby when a cast comes in. On unless turned off in the settings. */
+        fun wakeEnabled(ctx: Context): Boolean =
+            ctx.getSharedPreferences("ravcast", MODE_PRIVATE).getBoolean("wake", true)
+
+        fun setWakeEnabled(ctx: Context, on: Boolean) {
+            ctx.getSharedPreferences("ravcast", MODE_PRIVATE).edit().putBoolean("wake", on).apply()
         }
 
         /** True once the receiver is up and announced. */

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -52,6 +53,7 @@ class MainActivity : Activity(), Cast.Listener, SettingsPanel.Host {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyWake()
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
         Cast.init(this)
         CastService.start(this)
@@ -88,6 +90,24 @@ class MainActivity : Activity(), Cast.Listener, SettingsPanel.Host {
         root.addView(blip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, dp(36), dp(48), 0) })
         setContentView(root)
         settingsBtn.requestFocus()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        applyWake()
+    }
+
+    /** Opened by a cast while the TV is in standby: switch the screen on, when "TV aanzetten" is on. */
+    @Suppress("DEPRECATION")
+    private fun applyWake() {
+        val on = CastService.wakeEnabled(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setTurnScreenOn(on)
+            setShowWhenLocked(on)
+        } else {
+            val flags = WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+            if (on) window.addFlags(flags) else window.clearFlags(flags)
+        }
     }
 
     override fun onStart() {

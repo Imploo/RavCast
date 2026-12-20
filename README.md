@@ -36,11 +36,19 @@ A new cast while another app is on screen: RavCast tries to open itself. Android
 While it's off, RavCast's start screen has a button that opens that setting (or the app's settings page
 on TVs without that screen; `adb shell appops set nl.tv.ravcast SYSTEM_ALERT_WINDOW allow` always works).
 
+## Casting to a TV in standby
+A cast that comes in while the TV is in standby switches it on, like the power key: `CastService` takes a short
+wake lock that wakes the screen, and `MainActivity` turns the screen on when the cast opens it. "TV aanzetten"
+in the settings turns this off (for example to play music without the picture coming on).
+The sender can only reach RavCast while the TV keeps its network on in standby (Philips: the quick-start
+setting and, on Wi-Fi, "Inschakelen met Wi-Fi (WoWLAN)"; names differ per model). If RavCast is gone from the
+AirPlay list while the TV is off, that is the setting to look for.
+
 ## Screen and settings
 Home screen in RavLauncher's style: drifting bokeh, header with clock and round buttons (update, settings),
 and "Klaar om te casten" with the receiver's status. Settings (cog, or the Menu key) slide in from the right
 like RavTube's: the name in AirPlay (changed live, also while casting), "Automatisch openen" (display over
-other apps) and updates.
+other apps), "TV aanzetten" (wake from standby on a new cast) and updates.
 
 ## Remote
 - During a video cast: OK / Play/Pause pause and play, ◀ ▶ −10 / +10 s
