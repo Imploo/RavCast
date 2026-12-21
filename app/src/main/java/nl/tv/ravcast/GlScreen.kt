@@ -82,7 +82,20 @@ class GlScreen(private val onShown: () -> Unit) {
         if (Thread.currentThread() === thread) { block(); return }
         val done = CountDownLatch(1)
         gl.post { try { block() } catch (e: Exception) { Log.w(TAG, "gl", e) } finally { done.countDown() } }
-        done.await(2, TimeUnit.SECONDS)
+        // The video thread calls release() right after being interrupted to stop: wait anyway, then pass the
+        // interrupt on, instead of letting await() throw and take the whole app down.
+        var interrupted = Thread.interrupted()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+        while (true) {
+            val left = deadline - System.nanoTime()
+            try {
+                done.await(maxOf(0L, left), TimeUnit.NANOSECONDS)
+                break
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     private fun setUp() {
